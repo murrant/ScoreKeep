@@ -53,6 +53,7 @@ object BuiltInProfiles {
         roundTotal = 26,
         shootTheMoon = true,
         trackDealer = true,
+        quickValues = listOf(0, 1, 13),
     )
 
     val upAndDownTheRiver = GameProfile(
@@ -99,7 +100,7 @@ object BuiltInProfiles {
         id = "builtin.spades",
         name = "Spades",
         emoji = "♠️",
-        description = "10 per trick bid, 1 per bag. 10 bags costs 100. First to 500.",
+        description = "10 per trick bid, 1 per bag, nil is worth 100. 10 bags costs 100. First to 500.",
         builtIn = true,
         mode = ScoringMode.BID_TRICKS,
         participantLabel = "Team",
@@ -120,6 +121,7 @@ object BuiltInProfiles {
             sandbagPenalty = 100,
             handSequence = HandSequence.FIXED,
             maxHandSize = 13,
+            nilBonus = 100,
         ),
     )
 
@@ -171,6 +173,7 @@ object BuiltInProfiles {
         winCondition = WinCondition.LOWEST,
         maxRounds = 9,
         roundName = "Hole",
+        quickValues = listOf(2, 3, 4, 5, 6, 7),
     )
 
     val mexicanTrain = GameProfile(
@@ -199,6 +202,7 @@ object BuiltInProfiles {
         countDown = true,
         bustBelowZero = true,
         roundName = "Turn",
+        quickValues = listOf(26, 41, 45, 60, 81, 85, 100, 140, 180),
     )
 
     val basketball = GameProfile(

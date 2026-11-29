@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.splashmobileproductions.scorekeep.AppContainer
 import com.splashmobileproductions.scorekeep.data.GameDetail
+import com.splashmobileproductions.scorekeep.model.Participant
 import com.splashmobileproductions.scorekeep.model.ScoreEntry
 import com.splashmobileproductions.scorekeep.model.Scoring
 import com.splashmobileproductions.scorekeep.model.ScoringMode
+import com.splashmobileproductions.scorekeep.ui.components.formatPoints
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -33,7 +35,7 @@ class GameViewModel(private val container: AppContainer, private val gameId: Lon
     val recentDeltas: StateFlow<Map<Int, Int>> = _recentDeltas.asStateFlow()
     private val deltaJobs = mutableMapOf<Int, Job>()
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
+    private val _messages = Channel<UiMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
     private val current: GameDetail? get() = (game.value as? GameState.Loaded)?.detail
@@ -51,7 +53,7 @@ class GameViewModel(private val container: AppContainer, private val gameId: Lon
             )
         }
         if (bust) {
-            _messages.trySend("Bust! ${g.participants.first { it.seat == seat }.name} stays at ${g.status.totals[seat]}")
+            _messages.trySend(UiMessage("Bust! ${g.participants.first { it.seat == seat }.name} stays at ${g.status.totals[seat]}"))
             return
         }
         _recentDeltas.update { it + (seat to (it[seat] ?: 0) + points) }
@@ -84,27 +86,25 @@ class GameViewModel(private val container: AppContainer, private val gameId: Lon
             )
         }
         viewModelScope.launch { repo.replaceRound(gameId, round, entries) }
-        if (busts.isNotEmpty()) _messages.trySend("Bust: ${busts.joinToString()}")
+        if (busts.isNotEmpty()) _messages.trySend(UiMessage("Bust: ${busts.joinToString()}"))
     }
 
     fun deleteRound(round: Int) {
         val g = current ?: return
         viewModelScope.launch {
-            repo.removeRound(gameId, round, g.profile)
-            _messages.send("Removed ${g.profile.roundName.lowercase()} $round")
+            val removed = repo.removeRound(gameId, round, g.profile)
+            _messages.send(
+                UiMessage("Deleted ${g.profile.roundName.lowercase()} $round", "Undo") { restore(removed, g) }
+            )
         }
     }
 
     // ---- Bid & tricks ----
 
-    fun saveBids(round: Int, bids: Map<Int, Int>) {
+    /** Saves bids (tricks null) or a finished hand; points are calculated by the repository. */
+    fun saveBidRound(round: Int, entries: List<ScoreEntry>) {
         val g = current ?: return
-        viewModelScope.launch { repo.saveBidRound(gameId, round, g.profile, bids, null) }
-    }
-
-    fun saveTricks(round: Int, bids: Map<Int, Int>, tricks: Map<Int, Int>) {
-        val g = current ?: return
-        viewModelScope.launch { repo.saveBidRound(gameId, round, g.profile, bids, tricks) }
+        viewModelScope.launch { repo.saveBidRound(gameId, round, g.profile, entries) }
     }
 
     // ---- 500 ----
@@ -129,14 +129,29 @@ class GameViewModel(private val container: AppContainer, private val gameId: Lon
     fun undo() {
         val g = current ?: return
         viewModelScope.launch {
-            if (!repo.undoLast(gameId, g.profile)) _messages.send("Nothing to undo")
-            else if (g.profile.mode != ScoringMode.COUNTER) _messages.send("Removed last ${g.profile.roundName.lowercase()}")
+            val removed = repo.undoLast(gameId, g.profile)
+            if (removed.isEmpty()) {
+                _messages.send(UiMessage("Nothing to undo"))
+                return@launch
+            }
+            val text = if (g.profile.mode == ScoringMode.COUNTER) {
+                val e = removed.first()
+                val name = g.participants.firstOrNull { it.seat == e.seat }?.name ?: ""
+                if (e.points == 0) "Removed bust for $name" else "Removed ${formatPoints(e.points, signed = true)} from $name"
+            } else {
+                "Removed ${g.profile.roundName.lowercase()} ${removed.first().round}"
+            }
+            _messages.send(UiMessage(text, "Redo") { restore(removed, g) })
         }
+    }
+
+    private fun restore(entries: List<ScoreEntry>, g: GameDetail) {
+        viewModelScope.launch { repo.restore(gameId, entries, g.profile) }
     }
 
     fun setEnded(ended: Boolean) = viewModelScope.launch { repo.setEnded(gameId, ended) }
     fun rename(title: String) = viewModelScope.launch { repo.rename(gameId, title.trim()) }
-    fun renameParticipant(seat: Int, name: String) = viewModelScope.launch { repo.renameParticipant(gameId, seat, name.trim()) }
+    fun updateParticipant(participant: Participant) = viewModelScope.launch { repo.updateParticipant(gameId, participant) }
     fun resetScores() = viewModelScope.launch { repo.resetScores(gameId) }
 
     fun rematch(onCreated: (Long) -> Unit) = viewModelScope.launch {
@@ -156,16 +171,19 @@ class GameViewModel(private val container: AppContainer, private val gameId: Lon
             if (g.title != g.profile.name) append(" (").append(g.profile.name).append(')')
             append('\n')
             g.participants.sortedBy { s.places[it.seat] }.forEach { p ->
-                append(s.places[p.seat]).append(". ").append(p.name).append(" — ").append(s.totals[p.seat]).append('\n')
+                append(s.places[p.seat]).append(". ").append(p.fullName).append(" — ").append(s.totals[p.seat]).append('\n')
             }
             if (s.roundsPlayed > 0) append("After ${s.roundsPlayed} ${g.profile.roundName.lowercase()}${if (s.roundsPlayed == 1) "" else "s"}\n")
             if (s.isOver && s.winners.isNotEmpty()) {
-                append("🏆 ").append(g.participants.filter { it.seat in s.winners }.joinToString(" & ") { it.name }).append(" won!\n")
+                append("🏆 ").append(g.participants.filter { it.seat in s.winners }.joinToString(" & ") { it.fullName }).append(" won!\n")
             }
             append("Kept with Score Keep")
         }
     }
 }
+
+/** A snackbar message with an optional action such as Undo or Redo. */
+data class UiMessage(val text: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
 
 sealed interface GameState {
     data object Loading : GameState

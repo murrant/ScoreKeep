@@ -140,6 +140,32 @@ class ScoringTest {
     }
 
     @Test
+    fun nilBids() {
+        val rules = BuiltInProfiles.spades.bidRules!!
+        assertEquals(100, Scoring.scoreBid(rules, 0, 0).points)
+        assertEquals(-100, Scoring.scoreBid(rules, 0, 2).points)
+        assertEquals(2, Scoring.scoreBid(rules, 0, 2).bags)
+        // Team bid 4 made with one overtrick, plus partner nil made / set.
+        assertEquals(41 + 100, Scoring.scoreBid(rules, 4, 5, partnerNil = true).points)
+        assertEquals(41 - 100, Scoring.scoreBid(rules, 4, 5, partnerNil = false).points)
+        // Without nil rules a zero bid is an ordinary bid.
+        assertEquals(10, Scoring.scoreBid(BuiltInProfiles.upAndDownTheRiver.bidRules!!, 0, 0).points)
+    }
+
+    @Test
+    fun partnerNilCarriesThroughRecompute() {
+        val rules = BuiltInProfiles.spades.bidRules!!
+        val e = ScoreEntry(id = 1, seat = 0, round = 1, points = 0, bid = 3, tricks = 3, nilBid = true, nilMade = false)
+        assertEquals(30 - 100, Scoring.recomputeBidEntries(rules, listOf(e)).single().points)
+    }
+
+    @Test
+    fun dealerRotatesFromChosenSeat() {
+        assertEquals(listOf(0, 1, 2, 0), (1..4).map { Scoring.dealerFor(it, 3) })
+        assertEquals(listOf(2, 0, 1, 2), (1..4).map { Scoring.dealerFor(it, 3, firstDealer = 2) })
+    }
+
+    @Test
     fun builtInProfileIdsAreUnique() {
         assertEquals(BuiltInProfiles.all.size, BuiltInProfiles.all.map { it.id }.toSet().size)
     }

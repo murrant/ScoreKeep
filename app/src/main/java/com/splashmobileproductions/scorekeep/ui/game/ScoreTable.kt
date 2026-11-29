@@ -106,9 +106,7 @@ private fun RowScope.Cell(scroll: Boolean, content: @Composable () -> Unit) {
 @Composable
 private fun TableHeader(detail: GameDetail, scroll: Boolean) {
     val status = detail.status
-    val dealer = if (detail.profile.trackDealer && !status.isOver) {
-        Scoring.dealerFor(status.currentRound, detail.participants.size)
-    } else -1
+    val dealer = if (!status.isOver) detail.dealerFor(status.currentRound) ?: -1 else -1
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
         Box(Modifier.width(LabelWidth))
         detail.participants.forEach { p ->
@@ -128,6 +126,15 @@ private fun TableHeader(detail: GameDetail, scroll: Boolean) {
                         Text(
                             p.name,
                             style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (p.members.isNotEmpty()) {
+                        Text(
+                            p.members.joinToString(" & "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -186,7 +193,12 @@ private fun TableRow(detail: GameDetail, row: RoundRow, scroll: Boolean, onRowCl
                     when {
                         cell == null -> Text("–", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         bidMode && cell.tricks == null -> {
-                            Text("bid ${cell.bid}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            val nil = detail.profile.bidRules?.let { Scoring.isNil(it, cell.bid ?: -1) } == true
+                            Text(
+                                (if (nil) "nil" else "bid ${cell.bid}") + if (cell.nilBid) " + nil" else "",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                         else -> {
                             val negative = cell.points < 0
@@ -196,10 +208,21 @@ private fun TableRow(detail: GameDetail, row: RoundRow, scroll: Boolean, onRowCl
                                 color = if (negative) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                             )
                             if (bidMode && cell.bid != null) {
+                                val rules = detail.profile.bidRules
                                 val tricks = cell.tricks ?: 0
-                                val made = if (detail.profile.bidRules?.exactRequired != false) tricks == cell.bid else tricks >= cell.bid
+                                val bid = cell.bid
+                                val nil = rules != null && Scoring.isNil(rules, bid)
+                                val made = when {
+                                    nil -> tricks == 0
+                                    rules?.exactRequired != false -> tricks == bid
+                                    else -> tricks >= bid
+                                }
+                                val summary = buildString {
+                                    append(if (nil) "nil" else "$bid bid").append(" · ").append(tricks).append(" won")
+                                    if (cell.nilBid) append(" · nil ").append(if (cell.nilMade != false) "✓" else "✗")
+                                }
                                 Text(
-                                    "${cell.bid} bid · ${cell.tricks} won",
+                                    summary,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (made) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
                                 )

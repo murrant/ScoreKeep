@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -76,7 +77,7 @@ fun KeepScreenOn() {
 }
 
 @Composable
-fun PlayerDot(colorIndex: Int, size: Dp = 12.dp, modifier: Modifier = Modifier) {
+fun PlayerDot(colorIndex: Int, modifier: Modifier = Modifier, size: Dp = 12.dp) {
     Box(
         modifier
             .size(size)
@@ -238,7 +239,14 @@ fun EmptyState(emoji: String, title: String, body: String, modifier: Modifier = 
     }
 }
 
+/** A yes/no dialog for destructive actions. */
 @Composable
-fun SmallTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TextButton(onClick = onClick, modifier = modifier) { Text(text) }
+fun ConfirmDialog(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

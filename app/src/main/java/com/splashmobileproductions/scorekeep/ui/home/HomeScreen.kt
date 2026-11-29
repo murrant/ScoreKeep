@@ -26,7 +26,6 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -65,6 +63,7 @@ import com.splashmobileproductions.scorekeep.appContainer
 import com.splashmobileproductions.scorekeep.data.GameSummary
 import com.splashmobileproductions.scorekeep.model.BuiltInProfiles
 import com.splashmobileproductions.scorekeep.model.GameProfile
+import com.splashmobileproductions.scorekeep.ui.components.ConfirmDialog
 import com.splashmobileproductions.scorekeep.ui.components.EmptyState
 import com.splashmobileproductions.scorekeep.ui.components.PlayerDot
 import com.splashmobileproductions.scorekeep.ui.components.SectionHeader
@@ -205,14 +204,12 @@ fun HomeScreen(
     }
 
     pendingDelete?.let { game ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete game?") },
-            text = { Text("\"${game.title}\" and all of its scores will be removed.") },
-            confirmButton = {
-                TextButton(onClick = { vm.delete(game.id); pendingDelete = null }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+        ConfirmDialog(
+            title = "Delete game?",
+            body = "\"${game.title}\" and all of its scores will be removed.",
+            confirm = "Delete",
+            onConfirm = { vm.delete(game.id) },
+            onDismiss = { pendingDelete = null },
         )
     }
 }
@@ -277,7 +274,7 @@ private fun GameCard(
                         PlayerDot(p.colorIndex, size = 10.dp)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            p.name,
+                            p.fullName,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = if (leader) FontWeight.SemiBold else FontWeight.Normal,
                             modifier = Modifier.weight(1f),

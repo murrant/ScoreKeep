@@ -9,10 +9,12 @@ Score keeping for card games, board games and sports. Pick a game profile, add p
   - Customize any built-in profile or build your own from scratch.
 - **Four scoreboard styles**
   - *Counter*: one big tile per player. Tap the score for a point, or use quick buttons (+2, +3, TD, Loner…). Can track quarters or halves.
-  - *Score sheet*: enter a whole round with a built-in keypad that handles negative numbers and sums like `15+10`. Can fill in the last player automatically when rounds add up to a fixed total, and has a one-tap "shot the moon" for Hearts.
-  - *Bid & tricks*: steppers for bids (in bidding order), then tricks pre-filled from the bids. Supports exact-bid and overtrick scoring, bag penalties, and hand sizes that go up then back down.
+  - *Score sheet*: enter a whole round with a built-in keypad that handles negative numbers and sums like `15+10`. Profiles can add one-tap values (darts 60/100/180, golf 2–7). Can fill in the last player automatically when rounds add up to a fixed total, and has a one-tap "shot the moon" for Hearts.
+  - *Bid & tricks*: steppers for bids (in bidding order), then tricks pre-filled from the bids. Supports exact-bid and overtrick scoring, bag penalties, nil bids (a bid of 0, or a partner's nil in team games), and hand sizes that go up then back down.
   - *500*: choose the bidder, contract and tricks won. Scored on the Avondale schedule, including misère and slams.
-- Winner detection (targets, win-by-2, lose-at, round limits, count-down to zero), undo, rematch, share results, keep-screen-on, and dark mode with dynamic color.
+- **Quick to set up**: search games or pick a recent one, tap recent players to fill seats, choose who deals first, and list who's on each team.
+- **Easy to fix mistakes**: undo and redo from a snackbar, long-press any quick button to subtract it, and tap a round to edit or delete it (with undo).
+- Winner detection (targets, win-by-2, lose-at, round limits, count-down to zero), rematch (the deal passes left), share results, keep-screen-on, and dark mode with dynamic color.
 
 ## Building
 
@@ -35,5 +37,5 @@ RELEASE_KEY_PASSWORD=...
 ## Code layout
 
 - `model/`: profiles, built-in profiles and the scoring engine (plain Kotlin, unit tested)
-- `data/`: Room database, repositories and DataStore settings
-- `ui/`: Jetpack Compose screens (home, new game, game board, profiles, settings)
+- `data/`: Room entities, DAOs and database (schemas exported to `app/schemas`), repositories, DataStore settings
+- `ui/`: Jetpack Compose screens, one package each for home, new game, game board, profiles and settings, plus shared `components` and `theme`

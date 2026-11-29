@@ -17,7 +17,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -31,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,6 +49,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.splashmobileproductions.scorekeep.AppContainer
 import com.splashmobileproductions.scorekeep.appContainer
 import com.splashmobileproductions.scorekeep.model.GameProfile
+import com.splashmobileproductions.scorekeep.ui.components.ConfirmDialog
 import com.splashmobileproductions.scorekeep.ui.components.SectionHeader
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -140,12 +139,12 @@ fun ProfilesScreen(
     }
 
     pendingDelete?.let { profile ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete ${profile.name}?") },
-            text = { Text("Games already played with this profile keep their scores.") },
-            confirmButton = { TextButton(onClick = { vm.delete(profile.id); pendingDelete = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+        ConfirmDialog(
+            title = "Delete ${profile.name}?",
+            body = "Games already played with this profile keep their scores.",
+            confirm = "Delete",
+            onConfirm = { vm.delete(profile.id) },
+            onDismiss = { pendingDelete = null },
         )
     }
 }

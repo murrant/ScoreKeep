@@ -62,6 +62,11 @@ data class BidRules(
     val deckSize: Int = 52,
     /** When false, the dealer may not make bids add up to the number of tricks ("screw the dealer"). */
     val bidsMayEqualTricks: Boolean = true,
+    /**
+     * Bonus for a nil bid (taking no tricks), lost if the nil fails. 0 disables nil.
+     * A player bidding 0 is a nil; a team can also mark one partner as bidding nil.
+     */
+    val nilBonus: Int = 0,
 )
 
 /**
@@ -110,11 +115,16 @@ data class GameProfile(
     val roundTotal: Int? = null,
     /** Score sheet: show a "shot the moon" button that gives everyone else [roundTotal]. */
     val shootTheMoon: Boolean = false,
+    /** Score sheet: one-tap values shown above the keypad (darts 60, 100, 180…). */
+    val quickValues: List<Int> = emptyList(),
     /** Show who deals each round. */
     val trackDealer: Boolean = false,
     val bidRules: BidRules? = null,
 ) {
     val usesBidRules: Boolean get() = mode == ScoringMode.BID_TRICKS
+
+    /** Teams can list who is on them. */
+    val isTeamGame: Boolean get() = participantLabel.equals("Team", ignoreCase = true)
 
     fun participantDefaults(count: Int): List<String> =
         List(count) { i -> defaultParticipants.getOrNull(i) ?: "$participantLabel ${i + 1}" }

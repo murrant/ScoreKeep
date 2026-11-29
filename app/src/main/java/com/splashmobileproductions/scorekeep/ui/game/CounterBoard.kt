@@ -9,6 +9,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,10 +36,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -185,29 +186,42 @@ private fun CounterTile(
             var shownDelta by remember { mutableIntStateOf(0) }
             if (delta != null) shownDelta = delta
             Row(verticalAlignment = Alignment.CenterVertically) {
-              Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    participant.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
+                Column(
+                    Modifier
+                        .weight(1f)
                         .clip(MaterialTheme.shapes.small)
-                        .clickable { onRename(participant) }
+                        .clickable(onClickLabel = "Edit") { onRename(participant) }
                         .padding(horizontal = 4.dp, vertical = 2.dp),
-                )
-                if (winner || leader) {
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        Icons.Outlined.EmojiEvents,
-                        contentDescription = if (winner) "Winner" else "Leading",
-                        tint = if (winner) colors.accent else colors.onContainer.copy(alpha = 0.6f),
-                        modifier = Modifier.size(22.dp),
-                    )
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            participant.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (winner || leader) {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.Outlined.EmojiEvents,
+                                contentDescription = if (winner) "Winner" else "Leading",
+                                tint = if (winner) colors.accent else colors.onContainer.copy(alpha = 0.6f),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    if (participant.members.isNotEmpty()) {
+                        Text(
+                            participant.members.joinToString(" & "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onContainer.copy(alpha = 0.75f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-              }
                 AnimatedVisibility(visible = delta != null, enter = fadeIn() + scaleIn(), exit = fadeOut()) {
                     Surface(shape = CircleShape, color = colors.accent, contentColor = if (colors.accent.luminance() > 0.5f) Color.Black else Color.White) {
                         Text(
@@ -252,10 +266,6 @@ private fun CounterTile(
                 )
             }
 
-            val buttonColors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = colors.onContainer.copy(alpha = 0.10f),
-                contentColor = colors.onContainer,
-            )
             FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -269,17 +279,14 @@ private fun CounterTile(
                     ),
                 ) { Icon(Icons.Filled.Remove, contentDescription = "Subtract ${primary.points}") }
                 profile.quickActions.forEach { action ->
-                    FilledTonalButton(
+                    QuickButton(
+                        action = action,
+                        containerColor = colors.onContainer.copy(alpha = 0.10f),
+                        contentColor = colors.onContainer,
                         onClick = { haptic(false); onAdd(participant.seat, action.points) },
-                        colors = buttonColors,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            if (action.label == formatPoints(action.points, signed = true)) action.label
-                            else "${action.label} ${formatPoints(action.points, signed = true)}",
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+                        // Long-press takes the same amount back off, for fixing mis-taps.
+                        onLongClick = { haptic(true); onAdd(participant.seat, -action.points) },
+                    )
                 }
                 FilledTonalIconButton(
                     onClick = { onCustom(participant) },
@@ -289,6 +296,38 @@ private fun CounterTile(
                     ),
                 ) { Icon(Icons.Outlined.Dialpad, contentDescription = "Enter amount") }
             }
+        }
+    }
+}
+
+/** A pill button that adds [action] on tap and subtracts it on long-press. */
+@Composable
+private fun QuickButton(
+    action: QuickAction,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val signed = formatPoints(action.points, signed = true)
+    val label = if (action.label == signed) action.label else "${action.label} $signed"
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onClickLabel = "Add ${action.points}",
+                onLongClickLabel = "Subtract ${action.points}",
+                role = Role.Button,
+            ),
+    ) {
+        Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Text(label, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

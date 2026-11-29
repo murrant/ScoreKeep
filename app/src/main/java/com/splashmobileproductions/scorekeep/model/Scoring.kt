@@ -5,7 +5,16 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** A player or team taking part in a game, identified by seat order. */
-data class Participant(val seat: Int, val name: String, val colorIndex: Int)
+data class Participant(
+    val seat: Int,
+    val name: String,
+    val colorIndex: Int,
+    /** For teams: the people on the team. */
+    val members: List<String> = emptyList(),
+) {
+    /** "Us (Alice & Bob)" for teams with members, otherwise just the name. */
+    val fullName: String get() = if (members.isEmpty()) name else "$name (${members.joinToString(" & ")})"
+}
 
 /**
  * One recorded score. [round] is the round number (1-based) or, in counter mode, the period.
@@ -19,9 +28,20 @@ data class ScoreEntry(
     val bid: Int? = null,
     val tricks: Int? = null,
     val note: String = "",
+    /** A team member bid nil alongside the team's bid. */
+    val nilBid: Boolean = false,
+    /** Whether that partner's nil succeeded; null until the hand is scored. */
+    val nilMade: Boolean? = null,
 )
 
-data class RoundCell(val points: Int, val bid: Int?, val tricks: Int?, val note: String)
+data class RoundCell(
+    val points: Int,
+    val bid: Int?,
+    val tricks: Int?,
+    val note: String,
+    val nilBid: Boolean = false,
+    val nilMade: Boolean? = null,
+)
 
 data class RoundRow(
     val round: Int,
@@ -79,27 +99,47 @@ object Scoring {
 
     data class BidResult(val points: Int, val made: Boolean, val bags: Int, val bagPenalty: Int)
 
+    /** True when a bid of zero is played as a nil under [rules]. */
+    fun isNil(rules: BidRules, bid: Int): Boolean = rules.nilBonus > 0 && bid == 0
+
     /**
      * Points for one bid. [priorBags] is the bags this seat had accumulated before this hand,
      * used to apply the sandbag penalty when the running count crosses the limit.
+     *
+     * A bid of zero is a nil when [BidRules.nilBonus] is set: it scores the bonus if no tricks
+     * were taken and loses it otherwise, and tricks taken on a failed nil count as bags.
+     * [partnerNil] adds a team partner's separate nil (true made, false failed) on top.
      */
-    fun scoreBid(rules: BidRules, bid: Int, tricks: Int, priorBags: Int = 0): BidResult {
-        val made = if (rules.exactRequired) tricks == bid else tricks >= bid
-        if (!made) {
-            val penalty = bid * rules.missPenaltyPerBidTrick + abs(tricks - bid) * rules.missPenaltyPerTrickOff
-            return BidResult(-penalty, made = false, bags = 0, bagPenalty = 0)
+    fun scoreBid(rules: BidRules, bid: Int, tricks: Int, priorBags: Int = 0, partnerNil: Boolean? = null): BidResult {
+        val base = if (isNil(rules, bid)) {
+            val made = tricks == 0
+            val bags = if (rules.sandbagLimit > 0) tricks else 0
+            BidResult(if (made) rules.nilBonus else -rules.nilBonus, made, bags, bagPenalty = 0)
+        } else {
+            val made = if (rules.exactRequired) tricks == bid else tricks >= bid
+            if (made) {
+                val over = tricks - bid
+                val points = bid * rules.pointsPerBidTrick + rules.madeBonus + over * rules.overtrickPoints
+                BidResult(points, made = true, bags = if (rules.sandbagLimit > 0) over else 0, bagPenalty = 0)
+            } else {
+                val penalty = bid * rules.missPenaltyPerBidTrick + abs(tricks - bid) * rules.missPenaltyPerTrickOff
+                BidResult(-penalty, made = false, bags = 0, bagPenalty = 0)
+            }
         }
-        val over = tricks - bid
-        var points = bid * rules.pointsPerBidTrick + rules.madeBonus + over * rules.overtrickPoints
+        val nilPoints = when (partnerNil) {
+            null -> 0
+            true -> rules.nilBonus
+            false -> -rules.nilBonus
+        }
         var bagPenalty = 0
-        val bags = if (rules.sandbagLimit > 0) over else 0
-        if (bags > 0) {
-            val crossed = (priorBags + bags) / rules.sandbagLimit - priorBags / rules.sandbagLimit
+        if (base.bags > 0 && rules.sandbagLimit > 0) {
+            val crossed = (priorBags + base.bags) / rules.sandbagLimit - priorBags / rules.sandbagLimit
             bagPenalty = crossed * rules.sandbagPenalty
-            points -= bagPenalty
         }
-        return BidResult(points, made = true, bags = bags, bagPenalty = bagPenalty)
+        return base.copy(points = base.points + nilPoints - bagPenalty, bagPenalty = bagPenalty)
     }
+
+    private fun partnerNil(e: ScoreEntry): Boolean? = if (e.nilBid) e.nilMade ?: true else null
 
     /**
      * Recalculates points for every completed bid & tricks entry in round order so that edits
@@ -114,7 +154,7 @@ object Scoring {
                 e.copy(points = 0, note = "")
             } else {
                 val prior = bags[e.seat] ?: 0
-                val r = scoreBid(rules, bid, tricks, prior)
+                val r = scoreBid(rules, bid, tricks, prior, partnerNil(e))
                 bags[e.seat] = prior + r.bags
                 e.copy(points = r.points, note = if (r.bagPenalty > 0) "Bag penalty -${r.bagPenalty}" else "")
             }
@@ -127,7 +167,7 @@ object Scoring {
         return entries
             .filter { it.round < round && it.bid != null && it.tricks != null }
             .groupBy { it.seat }
-            .mapValues { (_, list) -> list.sumOf { scoreBid(rules, it.bid!!, it.tricks!!).bags } }
+            .mapValues { (_, list) -> list.sumOf { scoreBid(rules, it.bid!!, it.tricks!!, partnerNil = partnerNil(it)).bags } }
     }
 
     // ---- Five Hundred ----------------------------------------------------------------------
@@ -277,8 +317,9 @@ object Scoring {
         )
     }
 
-    /** Seat that deals [round], rotating from the first seat. */
-    fun dealerFor(round: Int, seatCount: Int): Int = if (seatCount == 0) 0 else (round - 1).mod(seatCount)
+    /** Seat that deals [round], rotating from [firstDealer]. */
+    fun dealerFor(round: Int, seatCount: Int, firstDealer: Int = 0): Int =
+        if (seatCount == 0) 0 else (firstDealer + round - 1).mod(seatCount)
 
     fun roundLabel(profile: GameProfile, round: Int): String = when {
         profile.mode == ScoringMode.COUNTER && profile.periodName != null ->
@@ -307,6 +348,8 @@ object Scoring {
                     bid = l.firstNotNullOfOrNull { it.bid },
                     tricks = l.firstNotNullOfOrNull { it.tricks },
                     note = l.map { it.note }.filter { it.isNotBlank() }.joinToString(" · "),
+                    nilBid = l.any { it.nilBid },
+                    nilMade = l.firstNotNullOfOrNull { it.nilMade },
                 )
             }
             val detail = profile.bidRules?.takeIf { profile.usesBidRules }?.let {

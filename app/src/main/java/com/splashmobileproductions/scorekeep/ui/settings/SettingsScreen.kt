@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -20,7 +19,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +35,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.splashmobileproductions.scorekeep.AppContainer
 import com.splashmobileproductions.scorekeep.appContainer
 import com.splashmobileproductions.scorekeep.data.ThemeMode
+import com.splashmobileproductions.scorekeep.ui.components.ConfirmDialog
 import com.splashmobileproductions.scorekeep.ui.components.LocalSettings
 import com.splashmobileproductions.scorekeep.ui.components.SectionHeader
 import kotlinx.coroutines.flow.SharingStarted
@@ -126,12 +125,12 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     if (confirmDeleteAll) {
-        AlertDialog(
-            onDismissRequest = { confirmDeleteAll = false },
-            title = { Text("Delete all games?") },
-            text = { Text("Every game and score will be permanently removed.") },
-            confirmButton = { TextButton(onClick = { vm.deleteAllGames(); confirmDeleteAll = false }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { Text("Cancel") } },
+        ConfirmDialog(
+            title = "Delete all games?",
+            body = "Every game and score will be permanently removed.",
+            confirm = "Delete",
+            onConfirm = { vm.deleteAllGames() },
+            onDismiss = { confirmDeleteAll = false },
         )
     }
 }
