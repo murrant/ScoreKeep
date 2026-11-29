@@ -24,7 +24,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 10
-        versionName = "2.0"
+        versionName = "2.0-beta1"
     }
 
     signingConfigs {
@@ -44,6 +44,15 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
+        // The shrunk/optimized release build, debug-signed and installed beside the debug app,
+        // for checking R8 didn't break anything before uploading: ./gradlew installReleaseTest
+        create("releaseTest") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".releasetest"
+            versionNameSuffix = "-releasetest"
+            matchingFallbacks += listOf("release")
         }
     }
 

@@ -62,7 +62,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.splashmobileproductions.scorekeep.data.GameDetail
@@ -130,7 +129,7 @@ fun CounterBoard(
                 participants.chunked(columns).forEach { rowItems ->
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(spacing)) {
                         rowItems.forEach { p ->
-                            CounterTile(detail, p, recentDeltas[p.seat], fitHeight, onAdd, onCustom, onRename, Modifier.weight(1f).fillMaxSize())
+                            CounterTile(detail, p, recentDeltas[p.seat], onAdd, onCustom, onRename, Modifier.weight(1f).fillMaxSize())
                         }
                         repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -144,7 +143,7 @@ fun CounterBoard(
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 items(participants, key = { it.seat }) { p ->
-                    CounterTile(detail, p, recentDeltas[p.seat], minTile + 40.dp, onAdd, onCustom, onRename, Modifier.height(minTile + 40.dp))
+                    CounterTile(detail, p, recentDeltas[p.seat], onAdd, onCustom, onRename, Modifier.height(minTile + 40.dp))
                 }
             }
         }
@@ -157,7 +156,6 @@ private fun CounterTile(
     detail: GameDetail,
     participant: Participant,
     delta: Int?,
-    tileHeight: Dp,
     onAdd: (seat: Int, points: Int) -> Unit,
     onCustom: (Participant) -> Unit,
     onRename: (Participant) -> Unit,
@@ -172,9 +170,7 @@ private fun CounterTile(
     val winner = status.isOver && participant.seat in status.winners
     val leader = !status.isOver && participant.seat in status.leaders && detail.participants.size > 1
 
-    // Score size scales with the tile so two-player boards get huge, readable numbers.
     val density = LocalDensity.current
-    val scoreSize = with(density) { (tileHeight * 0.38f).coerceIn(44.dp, 180.dp).toSp() }
 
     Card(
         modifier = modifier,
@@ -234,7 +230,7 @@ private fun CounterTile(
             }
 
             // Tapping the big number adds the primary quick action.
-            Box(
+            BoxWithConstraints(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -242,6 +238,11 @@ private fun CounterTile(
                     .clickable(enabled = !status.isOver) { haptic(false); onAdd(participant.seat, primary.points) },
                 contentAlignment = Alignment.Center,
             ) {
+                // Fill the space left after the name and buttons, limited by width for long numbers,
+                // so two-player boards get huge numbers and busy tiles never clip.
+                val digits = total.toString().length.coerceAtLeast(2)
+                val size = minOf(maxHeight * 0.9f, maxWidth / (digits * 0.62f)).coerceIn(24.dp, 180.dp)
+                val scoreSize = with(density) { size.toSp() }
                 AnimatedContent(
                     targetState = total,
                     transitionSpec = {
@@ -253,7 +254,11 @@ private fun CounterTile(
                     },
                     label = "score",
                 ) { value ->
-                    Text(value.toString(), style = ScoreTextStyle.copy(fontSize = scoreSize, fontWeight = FontWeight.Black), maxLines = 1)
+                    Text(
+                        value.toString(),
+                        style = ScoreTextStyle.copy(fontSize = scoreSize, lineHeight = scoreSize, fontWeight = FontWeight.Black),
+                        maxLines = 1,
+                    )
                 }
             }
 

@@ -25,6 +25,12 @@ Requires Android Studio (or a JDK 21+) and the Android SDK. Gradle uses the JDK 
 ./gradlew :app:testDebugUnitTest    # scoring engine tests
 ```
 
+To check the shrunk (R8) release build on a device, installed beside the debug app as "Score Keep (R8)":
+
+```bash
+./gradlew :app:installReleaseTest
+```
+
 Release signing reads `keystore.properties` (git-ignored) in the project root when it exists:
 
 ```properties
@@ -39,3 +45,7 @@ RELEASE_KEY_PASSWORD=...
 - `model/`: profiles, built-in profiles and the scoring engine (plain Kotlin, unit tested)
 - `data/`: Room entities, DAOs and database (schemas exported to `app/schemas`), repositories, DataStore settings
 - `ui/`: Jetpack Compose screens, one package each for home, new game, game board, profiles and settings, plus shared `components` and `theme`
+
+## Publishing
+
+See [store/README.md](store/README.md) for the Play Store bundle, listing text, graphics and console checklist.
