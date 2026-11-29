@@ -1,36 +1,24 @@
-#built application files
+# Build output
+build/
 *.apk
+*.aab
 *.ap_
-
-# files for the dex VM
 *.dex
-
-# Java class files
 *.class
 
-# generated files
-bin/
-gen/
+# Gradle
+.gradle/
+.kotlin/
 
-# Local configuration file (sdk path, etc)
+# Local configuration (sdk path, signing secrets)
 local.properties
+keystore.properties
 
-# Windows thumbnail db
-Thumbs.db
-
-# OSX files
+# IDE
+.idea/
+*.iml
 .DS_Store
-
-# Eclipse project files
-.classpath
-.project
-
-# Android Studio
-.idea
-.idea/workspace.xml
-.gradle
-build/
-
-
-# Custom gradle settings
-gradle.properties
+Thumbs.db
+captures/
+.externalNativeBuild/
+.cxx/

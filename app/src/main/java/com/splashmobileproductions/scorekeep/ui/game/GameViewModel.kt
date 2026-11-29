@@ -1,0 +1,174 @@
+package com.splashmobileproductions.scorekeep.ui.game
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.splashmobileproductions.scorekeep.AppContainer
+import com.splashmobileproductions.scorekeep.data.GameDetail
+import com.splashmobileproductions.scorekeep.model.ScoreEntry
+import com.splashmobileproductions.scorekeep.model.Scoring
+import com.splashmobileproductions.scorekeep.model.ScoringMode
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class GameViewModel(private val container: AppContainer, private val gameId: Long) : ViewModel() {
+    private val repo = container.games
+
+    /** [GameState.Missing] once the game has been deleted. */
+    val game: StateFlow<GameState> = repo.observeGame(gameId)
+        .map { if (it == null) GameState.Missing else GameState.Loaded(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GameState.Loading)
+
+    /** Recent change per seat, shown briefly on the counter tiles ("+3"). */
+    private val _recentDeltas = MutableStateFlow<Map<Int, Int>>(emptyMap())
+    val recentDeltas: StateFlow<Map<Int, Int>> = _recentDeltas.asStateFlow()
+    private val deltaJobs = mutableMapOf<Int, Job>()
+
+    private val _messages = Channel<String>(Channel.BUFFERED)
+    val messages = _messages.receiveAsFlow()
+
+    private val current: GameDetail? get() = (game.value as? GameState.Loaded)?.detail
+
+    // ---- Counter ----
+
+    fun addPoints(seat: Int, points: Int) {
+        val g = current ?: return
+        if (points == 0) return
+        val (applied, bust) = Scoring.applyBust(g.profile, g.status.totals[seat] ?: 0, points)
+        viewModelScope.launch {
+            repo.addScores(
+                gameId,
+                listOf(ScoreEntry(seat = seat, round = g.currentPeriod, points = applied, note = if (bust) "Bust" else "")),
+            )
+        }
+        if (bust) {
+            _messages.trySend("Bust! ${g.participants.first { it.seat == seat }.name} stays at ${g.status.totals[seat]}")
+            return
+        }
+        _recentDeltas.update { it + (seat to (it[seat] ?: 0) + points) }
+        deltaJobs[seat]?.cancel()
+        deltaJobs[seat] = viewModelScope.launch {
+            delay(1_800)
+            _recentDeltas.update { it - seat }
+        }
+    }
+
+    fun setPeriod(period: Int) = viewModelScope.launch { repo.setPeriod(gameId, period.coerceAtLeast(1)) }
+
+    // ---- Score sheet ----
+
+    /** Saves a whole round. [round] may be an existing round being edited. */
+    fun saveRound(round: Int, points: Map<Int, Int>, notes: Map<Int, String> = emptyMap()) {
+        val g = current ?: return
+        val others = g.entries.filter { it.round != round }
+        val totalsBefore = Scoring.totals(g.profile, g.participants.map { it.seat }, others)
+        val busts = mutableListOf<String>()
+        val entries = g.participants.map { p ->
+            val raw = points[p.seat] ?: 0
+            val (applied, bust) = Scoring.applyBust(g.profile, totalsBefore[p.seat] ?: 0, raw)
+            if (bust) busts += p.name
+            ScoreEntry(
+                seat = p.seat,
+                round = round,
+                points = applied,
+                note = listOfNotNull(notes[p.seat], if (bust) "Bust ($raw)" else null).joinToString(" · "),
+            )
+        }
+        viewModelScope.launch { repo.replaceRound(gameId, round, entries) }
+        if (busts.isNotEmpty()) _messages.trySend("Bust: ${busts.joinToString()}")
+    }
+
+    fun deleteRound(round: Int) {
+        val g = current ?: return
+        viewModelScope.launch {
+            repo.removeRound(gameId, round, g.profile)
+            _messages.send("Removed ${g.profile.roundName.lowercase()} $round")
+        }
+    }
+
+    // ---- Bid & tricks ----
+
+    fun saveBids(round: Int, bids: Map<Int, Int>) {
+        val g = current ?: return
+        viewModelScope.launch { repo.saveBidRound(gameId, round, g.profile, bids, null) }
+    }
+
+    fun saveTricks(round: Int, bids: Map<Int, Int>, tricks: Map<Int, Int>) {
+        val g = current ?: return
+        viewModelScope.launch { repo.saveBidRound(gameId, round, g.profile, bids, tricks) }
+    }
+
+    // ---- 500 ----
+
+    fun save500(round: Int, bidder: Int, contract: Scoring.Contract500, tricks: Map<Int, Int>) {
+        val g = current ?: return
+        val bidderTricks = tricks[bidder] ?: 0
+        val bidderPoints = Scoring.score500Bidder(contract, bidderTricks)
+        val made = bidderPoints > 0
+        val entries = g.participants.map { p ->
+            if (p.seat == bidder) {
+                ScoreEntry(seat = p.seat, round = round, points = bidderPoints, note = "${contract.label} ${if (made) "made" else "set"}")
+            } else {
+                ScoreEntry(seat = p.seat, round = round, points = Scoring.score500Defender(tricks[p.seat] ?: 0))
+            }
+        }
+        viewModelScope.launch { repo.replaceRound(gameId, round, entries) }
+    }
+
+    // ---- Game actions ----
+
+    fun undo() {
+        val g = current ?: return
+        viewModelScope.launch {
+            if (!repo.undoLast(gameId, g.profile)) _messages.send("Nothing to undo")
+            else if (g.profile.mode != ScoringMode.COUNTER) _messages.send("Removed last ${g.profile.roundName.lowercase()}")
+        }
+    }
+
+    fun setEnded(ended: Boolean) = viewModelScope.launch { repo.setEnded(gameId, ended) }
+    fun rename(title: String) = viewModelScope.launch { repo.rename(gameId, title.trim()) }
+    fun renameParticipant(seat: Int, name: String) = viewModelScope.launch { repo.renameParticipant(gameId, seat, name.trim()) }
+    fun resetScores() = viewModelScope.launch { repo.resetScores(gameId) }
+
+    fun rematch(onCreated: (Long) -> Unit) = viewModelScope.launch {
+        repo.rematch(gameId)?.let(onCreated)
+    }
+
+    fun delete(onDeleted: () -> Unit) = viewModelScope.launch {
+        repo.delete(gameId)
+        onDeleted()
+    }
+
+    fun shareText(): String {
+        val g = current ?: return ""
+        val s = g.status
+        return buildString {
+            append(g.profile.emoji).append(' ').append(g.title)
+            if (g.title != g.profile.name) append(" (").append(g.profile.name).append(')')
+            append('\n')
+            g.participants.sortedBy { s.places[it.seat] }.forEach { p ->
+                append(s.places[p.seat]).append(". ").append(p.name).append(" — ").append(s.totals[p.seat]).append('\n')
+            }
+            if (s.roundsPlayed > 0) append("After ${s.roundsPlayed} ${g.profile.roundName.lowercase()}${if (s.roundsPlayed == 1) "" else "s"}\n")
+            if (s.isOver && s.winners.isNotEmpty()) {
+                append("🏆 ").append(g.participants.filter { it.seat in s.winners }.joinToString(" & ") { it.name }).append(" won!\n")
+            }
+            append("Kept with Score Keep")
+        }
+    }
+}
+
+sealed interface GameState {
+    data object Loading : GameState
+    data object Missing : GameState
+    data class Loaded(val detail: GameDetail) : GameState
+}
