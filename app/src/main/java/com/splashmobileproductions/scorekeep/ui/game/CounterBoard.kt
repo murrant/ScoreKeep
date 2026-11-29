@@ -48,6 +48,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -169,7 +173,7 @@ private fun CounterTile(
 
     // Score size scales with the tile so two-player boards get huge, readable numbers.
     val density = LocalDensity.current
-    val scoreSize = with(density) { (tileHeight * 0.34f).coerceIn(44.dp, 150.dp).toSp() }
+    val scoreSize = with(density) { (tileHeight * 0.38f).coerceIn(44.dp, 180.dp).toSp() }
 
     Card(
         modifier = modifier,
@@ -177,7 +181,11 @@ private fun CounterTile(
         shape = MaterialTheme.shapes.extraLarge,
     ) {
         Column(Modifier.fillMaxSize().padding(12.dp)) {
+            // Keep showing the last delta while the badge fades out.
+            var shownDelta by remember { mutableIntStateOf(0) }
+            if (delta != null) shownDelta = delta
             Row(verticalAlignment = Alignment.CenterVertically) {
+              Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     participant.name,
                     style = MaterialTheme.typography.titleLarge,
@@ -199,11 +207,11 @@ private fun CounterTile(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-                Spacer(Modifier.weight(1f))
+              }
                 AnimatedVisibility(visible = delta != null, enter = fadeIn() + scaleIn(), exit = fadeOut()) {
                     Surface(shape = CircleShape, color = colors.accent, contentColor = if (colors.accent.luminance() > 0.5f) Color.Black else Color.White) {
                         Text(
-                            formatPoints(delta ?: 0, signed = true),
+                            formatPoints(shownDelta, signed = true),
                             style = ScoreTextStyle.copy(fontSize = 16.sp),
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
                         )

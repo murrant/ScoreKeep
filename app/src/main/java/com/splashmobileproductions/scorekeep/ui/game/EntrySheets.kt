@@ -173,7 +173,7 @@ fun RoundEntrySheet(
                     }
                 }
 
-                if (roundTotal != null) {
+                if (roundTotal != null && moonShooter == null) {
                     val total = assigned + (autoFillValue ?: 0)
                     Text(
                         "$total of $roundTotal points" + if (total == roundTotal) " ✓" else "",
@@ -517,14 +517,20 @@ fun AmountDialog(participant: Participant, onAdd: (Int) -> Unit, onDismiss: () -
                     textAlign = TextAlign.End,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 )
-                Keypad(onKey = { text = applyKey(text, it) })
+                Keypad(
+                    onKey = { text = applyKey(text, it) },
+                    trailing = {
+                        Button(
+                            onClick = { value?.let(onAdd); onDismiss() },
+                            enabled = value != null && value != 0,
+                            modifier = Modifier.fillMaxSize(),
+                            shape = MaterialTheme.shapes.medium,
+                        ) { Text(if ((value ?: 0) < 0) "Subtract" else "Add", fontSize = 18.sp) }
+                    },
+                )
             }
         },
-        confirmButton = {
-            Button(onClick = { value?.let(onAdd); onDismiss() }, enabled = value != null && value != 0) {
-                Text(if ((value ?: 0) < 0) "Subtract" else "Add")
-            }
-        },
+        confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

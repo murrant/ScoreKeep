@@ -116,7 +116,11 @@ class GameRepository(private val db: ScoreKeepDatabase) {
                 )
             )
             games.insertParticipants(names.mapIndexed { seat, name -> ParticipantEntity(id, seat, name.trim(), seat) })
-            names.map { it.trim() }.filter { it.isNotEmpty() }.forEach { rememberPlayer(it, now) }
+            // Only remember real names, not "Us"/"Home" defaults or "Player 2" placeholders.
+            val generic = (profile.defaultParticipants + profile.participantDefaults(names.size)).map { it.lowercase() }.toSet()
+            names.map { it.trim() }
+                .filter { it.isNotEmpty() && it.lowercase() !in generic }
+                .forEach { rememberPlayer(it, now) }
             id
         }
     }

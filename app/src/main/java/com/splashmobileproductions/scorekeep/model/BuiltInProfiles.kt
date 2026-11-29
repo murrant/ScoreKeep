@@ -78,7 +78,7 @@ object BuiltInProfiles {
     val euchre = GameProfile(
         id = "builtin.euchre",
         name = "Euchre",
-        emoji = "🂡",
+        emoji = "♣️",
         description = "Two teams race to 10. Tap a point, march, or loner.",
         builtIn = true,
         mode = ScoringMode.COUNTER,
@@ -176,7 +176,7 @@ object BuiltInProfiles {
     val mexicanTrain = GameProfile(
         id = "builtin.mexicantrain",
         name = "Mexican Train",
-        emoji = "🁫",
+        emoji = "🚂",
         description = "Count your pips each round. Lowest after 13 rounds wins.",
         builtIn = true,
         mode = ScoringMode.ROUNDS,

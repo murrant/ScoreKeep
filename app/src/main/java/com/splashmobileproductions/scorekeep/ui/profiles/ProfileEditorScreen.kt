@@ -92,7 +92,14 @@ class ProfileEditorViewModel(private val container: AppContainer, profileId: Str
     fun save(onSaved: () -> Unit) {
         val profile = draft ?: return
         viewModelScope.launch {
-            container.profiles.save(profile.copy(name = profile.name.trim()))
+            container.profiles.save(
+                profile.copy(
+                    name = profile.name.trim(),
+                    roundName = profile.roundName.trim().ifEmpty { "Round" },
+                    emoji = profile.emoji.trim().ifEmpty { "🎲" },
+                    periodName = profile.periodName?.trim()?.ifEmpty { "Period" },
+                )
+            )
             onSaved()
         }
     }

@@ -14,6 +14,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -84,6 +85,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     selected = settings.themeMode == mode,
                     onClick = { vm.setTheme(mode) },
                     leadingContent = { RadioButton(selected = settings.themeMode == mode, onClick = null) },
+                    colors = plainColors(),
                 ) { Text(mode.label) }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -141,5 +143,17 @@ private fun SwitchItem(title: String, subtitle: String, checked: Boolean, onChan
         onCheckedChange = onChange,
         supportingContent = { Text(subtitle) },
         trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+        colors = plainColors(),
     ) { Text(title) }
 }
+
+/** Selection is shown by the radio button or switch, so the row itself stays plain. */
+@Composable
+private fun plainColors() = ListItemDefaults.colors(
+    selectedContainerColor = MaterialTheme.colorScheme.surface,
+    selectedContentColor = MaterialTheme.colorScheme.onSurface,
+    selectedLeadingContentColor = MaterialTheme.colorScheme.primary,
+    selectedTrailingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    selectedSupportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+

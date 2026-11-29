@@ -106,12 +106,15 @@ fun GameScreen(gameId: Long, onBack: () -> Unit, onOpenGame: (Long) -> Unit) {
                     if (detail != null) {
                         Column {
                             Text(detail.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                subtitle(detail),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
+                            val sub = subtitle(detail)
+                            if (sub.isNotEmpty()) {
+                                Text(
+                                    sub,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 },
@@ -255,7 +258,6 @@ private fun subtitle(detail: GameDetail): String {
     val parts = if (detail.title == p.name) mutableListOf() else mutableListOf(p.name)
     when (p.mode) {
         ScoringMode.COUNTER -> {
-            if (p.periodName != null) parts += Scoring.periodName(p, detail.currentPeriod)
             p.targetScore?.let { parts += "to $it" + if (p.winBy > 1) ", win by ${p.winBy}" else "" }
         }
         else -> {
@@ -394,8 +396,8 @@ private fun WinnerBanner(detail: GameDetail, onRematch: () -> Unit, onResume: ()
                 Text(
                     when {
                         winners.isEmpty() -> "Game over"
-                        winners.size == 1 -> "${winners.first().name} wins!"
-                        else -> "${winners.joinToString(" & ") { it.name }} tie!"
+                        winners.size == 1 -> "${winners.first().name} won!"
+                        else -> "Tie: ${winners.joinToString(" & ") { it.name }}"
                     },
                     style = MaterialTheme.typography.titleLarge,
                 )

@@ -156,7 +156,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(state.quickStart, key = { it.id }) { profile ->
+                    items(state.quickStart) { profile ->
                         AssistChip(
                             onClick = { onNewGame(profile.id) },
                             label = { Text(profile.name) },
@@ -249,8 +249,10 @@ private fun GameCard(
                 Text(game.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val progress = buildString {
                     if (game.profile.name != game.title) append(game.profile.name).append(" · ")
-                    if (status.roundsPlayed > 0) {
-                        append("${game.profile.roundName} ${status.roundsPlayed}")
+                    if (status.isOver) {
+                        append("Final · ")
+                    } else if (status.roundsPlayed > 0) {
+                        append("${game.profile.roundName} ${status.currentRound}")
                         status.totalRounds?.let { append(" of $it") }
                         append(" · ")
                     }

@@ -31,7 +31,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -56,7 +55,9 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -187,9 +188,9 @@ private fun ProfileCard(profile: GameProfile, onClick: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text(profile.emoji, fontSize = 32.sp)
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.CenterStart) { Text(profile.emoji, fontSize = 30.sp) }
             Spacer(Modifier.height(8.dp))
-            Text(profile.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(profile.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 profile.description.ifBlank { profile.mode.label },
                 style = MaterialTheme.typography.bodySmall,
@@ -222,6 +223,8 @@ private fun GameSetup(
 
     val placeholders = profile.participantDefaults(names.size)
     val canAdd = names.size < profile.maxParticipants
+    val fixedCount = profile.minParticipants == profile.maxParticipants
+    val focusManager = LocalFocusManager.current
 
     fun addName(name: String = "") {
         if (!canAdd) return
@@ -256,16 +259,23 @@ private fun GameSetup(
                     placeholder = placeholders[index],
                     deals = profile.trackDealer && index == 0,
                     canRemove = names.size > profile.minParticipants,
+                    showRemove = !fixedCount,
                     canMoveUp = index > 0,
                     focus = requestFocusIndex == index,
                     onFocused = { requestFocusIndex = -1 },
                     onChange = { names[index] = it },
                     onRemove = { names.removeAt(index) },
                     onMoveUp = { names.add(index - 1, names.removeAt(index)) },
-                    onDone = { if (index == names.lastIndex && canAdd) addName() },
+                    onDone = {
+                        when {
+                            index < names.lastIndex -> focusManager.moveFocus(FocusDirection.Down)
+                            canAdd && !fixedCount -> addName()
+                            else -> focusManager.clearFocus()
+                        }
+                    },
                 )
             }
-            item {
+            if (!fixedCount) item {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                     OutlinedButton(onClick = { addName() }, enabled = canAdd) {
                         Icon(Icons.Filled.Add, contentDescription = null)
@@ -392,6 +402,7 @@ private fun ParticipantRow(
     placeholder: String,
     deals: Boolean,
     canRemove: Boolean,
+    showRemove: Boolean,
     canMoveUp: Boolean,
     focus: Boolean,
     onFocused: () -> Unit,
@@ -419,7 +430,6 @@ private fun ParticipantRow(
             placeholder = { Text(placeholder) },
             singleLine = true,
             supportingText = if (deals) ({ Text("Deals first") }) else null,
-            leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { onDone() }),
             modifier = Modifier.weight(1f).focusRequester(focusRequester),
@@ -427,8 +437,10 @@ private fun ParticipantRow(
         IconButton(onClick = onMoveUp, enabled = canMoveUp) {
             Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move up")
         }
-        IconButton(onClick = onRemove, enabled = canRemove) {
-            Icon(Icons.Filled.Close, contentDescription = "Remove")
+        if (showRemove) {
+            IconButton(onClick = onRemove, enabled = canRemove) {
+                Icon(Icons.Filled.Close, contentDescription = "Remove")
+            }
         }
     }
 }
